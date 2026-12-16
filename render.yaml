@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: reelvault
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: reelvault-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: reelvault-db
+    databaseName: reelvault
+    user: reelvault
+    plan: free
+    region: singapore
+    postgresMajorVersion: 18
