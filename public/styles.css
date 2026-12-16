@@ -7,3 +7,63 @@
 @media(max-width:850px){.auth-shell{grid-template-columns:1fr}.auth-art{display:none}.auth-panel{min-height:100vh;padding:35px 22px}.auth-mobile-brand{display:flex;margin-bottom:50px}.panel-footer{position:static;margin-top:55px}.sidebar{width:245px;transform:translateX(-100%);transition:.25s;box-shadow:20px 0 50px #0008}.sidebar.open{transform:translateX(0)}.main-area{margin-left:0}.mobile-menu{display:inline-grid;place-items:center;margin-right:10px}.topbar{justify-content:flex-start;padding:0 18px}.crumb{flex:1}.content{padding:30px 20px}.movie-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.topbar{height:62px}.top-actions .btn{padding:9px 10px;font-size:10px}.content{padding:25px 15px}.welcome-row h1{font-size:27px}.welcome-stamp{width:70px;height:70px}.stats-grid{grid-template-columns:repeat(2,1fr);gap:9px;margin-bottom:33px}.stat-card{min-height:105px;padding:13px}.stat-card>strong{font-size:26px;margin-top:8px}.section-heading h2{font-size:21px}.section-heading .btn{font-size:9px;padding:8px}.toolbar{flex-direction:column}.toolbar select{width:100%}.movie-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.poster{height:180px}.movie-info{padding:10px}.movie-title{font-size:13px}.movie-review{font-size:9px}.app-footer{font-size:7px}.modal{padding:9px}.modal-card{padding:18px;max-height:94vh}.form-grid{grid-template-columns:1fr;gap:0}.span-two{grid-column:span 1}.modal-head h2{font-size:23px}}
 @media(max-width:370px){.movie-grid{grid-template-columns:1fr 1fr}.poster{height:150px}.welcome-stamp{display:none}.crumb{font-size:8px}.top-actions .btn{font-size:0}.top-actions .btn span{font-size:16px}}
+
+/* ReelVault refresh: Telugu cinema backdrop and more legible typography */
+.app-shell {
+  background:
+    linear-gradient(rgba(10,10,16,.88), rgba(10,10,16,.91)),
+    url("/assets/reelvault-tfi-bg.jpg") center top / cover fixed;
+}
+.auth-art {
+  background:
+    linear-gradient(140deg, rgba(10,10,16,.55), rgba(10,10,16,.82)),
+    url("/assets/reelvault-tfi-bg.jpg") center / cover no-repeat;
+}
+.auth-panel {
+  background:
+    linear-gradient(140deg, rgba(12,12,18,.94), rgba(12,12,18,.88)),
+    url("/assets/reelvault-tfi-bg.jpg") center / cover no-repeat;
+}
+body { font-size: 15px; }
+.eyebrow { font-size: 11px; }
+.muted { font-size: 14px; }
+.auth-art .auth-lead { font-size: 15px; }
+.auth-note { font-size: 12px; line-height: 1.6; }
+.panel-footer, .art-foot { font-size: 10px; }
+.auth-tab { font-size: 13px; }
+.field { font-size: 12px; }
+.field input, .field select, .field textarea, .toolbar select { font-size: 13px; }
+.side-label { font-size: 10px; }
+.nav-link { font-size: 14px; }
+.quote-card small { font-size: 9px; }
+.profile-meta strong { font-size: 12px; }
+.profile-meta small { font-size: 10px; }
+.crumb { font-size: 10px; }
+.today-label { font-size: 11px; }
+.welcome-row .muted { font-size: 14px; }
+.stat-top { font-size: 9px; }
+.stat-card > small { font-size: 11px; }
+.section-heading .btn { font-size: 11px; }
+.search-box input { font-size: 13px; }
+.toolbar select { font-size: 12px; }
+.chip { font-size: 11px; }
+.poster-badge { font-size: 9px; }
+.movie-meta { font-size: 10px; }
+.movie-review { font-size: 11px; line-height: 1.65; }
+.movie-actions button { font-size: 10px; }
+.empty-state p { font-size: 12px; }
+.app-footer { font-size: 9px; }
+.favorite-check { font-size: 12px; }
+.form-error { font-size: 12px; }
+@media (max-width: 620px) {
+  .nav-link { font-size: 14px; }
+  .profile-meta strong { font-size: 12px; }
+  .profile-meta small { font-size: 10px; }
+  .stat-top { font-size: 9px; }
+  .stat-card > small { font-size: 11px; }
+  .movie-meta { font-size: 10px; }
+  .movie-review { font-size: 11px; }
+  .movie-actions button { font-size: 10px; }
+  .chip { font-size: 11px; }
+  .search-box input { font-size: 13px; }
+}
