@@ -156,6 +156,7 @@ function parseMovie(body) {
     language: cleanText(body.language, 40),
     platform: cleanText(body.platform, 80),
     posterUrl,
+    description: cleanText(body.description, 3000),
     review: cleanText(body.review, 3000),
     isFavorite: Boolean(body.isFavorite)
   };
@@ -178,8 +179,9 @@ async function initializeDatabase() {
       "rating NUMERIC(3,1) CHECK (rating IS NULL OR (rating >= 0 AND rating <= 10)), " +
       "release_year INTEGER, language VARCHAR(40) NOT NULL DEFAULT '', " +
       "platform VARCHAR(80) NOT NULL DEFAULT '', poster_url TEXT NOT NULL DEFAULT '', " +
-      "review TEXT NOT NULL DEFAULT '', is_favorite BOOLEAN NOT NULL DEFAULT FALSE, " +
+      "description TEXT NOT NULL DEFAULT '', review TEXT NOT NULL DEFAULT '', is_favorite BOOLEAN NOT NULL DEFAULT FALSE, " +
       "created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
+    "ALTER TABLE movies ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS movies_user_watched_idx ON movies(user_id, watched_at DESC)",
     "CREATE INDEX IF NOT EXISTS movies_user_favorite_idx ON movies(user_id, is_favorite)"
   ];
@@ -294,7 +296,7 @@ app.get("/api/movies", requireAuth, async (req, res, next) => {
     const sql =
       "SELECT id, title, watch_type AS \"watchType\", watched_at AS \"watchedAt\", " +
       "rating, release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", " +
-      "review, is_favorite AS \"isFavorite\" FROM movies " +
+      "description, review, is_favorite AS \"isFavorite\" FROM movies " +
       "WHERE user_id = $1 AND ($2::text IS NULL OR title ILIKE '%' || $2 || '%') " +
       "AND ($3::text IS NULL OR watch_type = $3) " +
       "AND ($4::boolean = FALSE OR is_favorite = TRUE) ORDER BY " + sort;
@@ -309,12 +311,12 @@ app.post("/api/movies", requireAuth, async (req, res, next) => {
   try {
     const movie = parseMovie(req.body);
     const result = await pool.query(
-      "INSERT INTO movies (user_id, title, watch_type, watched_at, rating, release_year, language, platform, poster_url, review, is_favorite) " +
-      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) " +
+      "INSERT INTO movies (user_id, title, watch_type, watched_at, rating, release_year, language, platform, poster_url, description, review, is_favorite) " +
+      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) " +
       "RETURNING id, title, watch_type AS \"watchType\", watched_at AS \"watchedAt\", rating, " +
-      "release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", review, is_favorite AS \"isFavorite\"",
+      "release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", description, review, is_favorite AS \"isFavorite\"",
       [req.userId, movie.title, movie.watchType, movie.watchedAt, movie.rating,
-       movie.releaseYear, movie.language, movie.platform, movie.posterUrl, movie.review, movie.isFavorite]
+       movie.releaseYear, movie.language, movie.platform, movie.posterUrl, movie.description, movie.review, movie.isFavorite]
     );
     res.status(201).json({ movie: result.rows[0] });
   } catch (error) {
@@ -333,11 +335,11 @@ app.put("/api/movies/:id", requireAuth, async (req, res, next) => {
     const result = await pool.query(
       "UPDATE movies SET title = $1, watch_type = $2, watched_at = $3, rating = $4, " +
       "release_year = $5, language = $6, platform = $7, poster_url = $8, review = $9, " +
-      "is_favorite = $10, updated_at = NOW() WHERE id = $11 AND user_id = $12 " +
+      "description = $10, review = $11, is_favorite = $12, updated_at = NOW() WHERE id = $13 AND user_id = $14 " +
       "RETURNING id, title, watch_type AS \"watchType\", watched_at AS \"watchedAt\", rating, " +
-      "release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", review, is_favorite AS \"isFavorite\"",
+      "release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", description, review, is_favorite AS \"isFavorite\"",
       [movie.title, movie.watchType, movie.watchedAt, movie.rating, movie.releaseYear,
-       movie.language, movie.platform, movie.posterUrl, movie.review, movie.isFavorite, id, req.userId]
+       movie.language, movie.platform, movie.posterUrl, movie.description, movie.review, movie.isFavorite, id, req.userId]
     );
     if (!result.rows[0]) return res.status(404).json({ error: "Movie not found." });
     res.json({ movie: result.rows[0] });
