@@ -148,7 +148,7 @@
         escapeHtml(movie.review || "No review added yet. Your memory is safe here.") +
         '</p><div class="movie-actions"><button data-edit="' + id + '">✎ Edit details</button><button data-delete="' + id + '">Delete ×</button></div></div></article>';
     }).join("");
-    $("#movieGrid .poster img").forEach(image => image.addEventListener("error", () => {
+    document.querySelectorAll("#movieGrid .poster img").forEach(image => image.addEventListener("error", () => {
       image.hidden = true;
       if (image.nextElementSibling) image.nextElementSibling.hidden = false;
     }, { once: true }));
