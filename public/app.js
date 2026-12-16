@@ -118,7 +118,7 @@
     const title = escapeHtml(movie.title);
     const placeholder = '<div class="poster-placeholder"><span>✦</span><strong>' + title + '</strong></div>';
     if (!movie.posterUrl) return placeholder;
-    return '<img src="' + escapeHtml(movie.posterUrl) + '" alt="' + title + ' poster" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="poster-placeholder" hidden><span>✦</span><strong>' + title + '</strong></div>';
+    return '<img src="' + escapeHtml(movie.posterUrl) + '" alt="' + title + ' poster" loading="lazy" referrerpolicy="no-referrer"><div class="poster-placeholder" hidden><span>✦</span><strong>' + title + '</strong></div>';
   }
   function renderMovies() {
     const movies = visibleMovies();
@@ -137,6 +137,10 @@
         escapeHtml(movie.review || "No review added yet. Your memory is safe here.") +
         '</p><div class="movie-actions"><button data-edit="' + id + '">✎ Edit details</button><button data-delete="' + id + '">Delete ×</button></div></div></article>';
     }).join("");
+    $("#movieGrid .poster img").forEach(image => image.addEventListener("error", () => {
+      image.hidden = true;
+      if (image.nextElementSibling) image.nextElementSibling.hidden = false;
+    }, { once: true }));
     $("#emptyState").classList.toggle("hidden", movies.length !== 0);
     $("#movieGrid").classList.toggle("hidden", movies.length === 0);
   }
