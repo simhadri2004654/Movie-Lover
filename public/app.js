@@ -64,6 +64,17 @@
     return local.toISOString().slice(0, 16);
   }
 
+  function formatTime12(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
+  }
+
+  function populateTimeOptions() {
+    $("#watchedMinute").innerHTML = Array.from({ length: 60 }, (_, minute) =>
+      '<option value="' + String(minute).padStart(2, "0") + '">' + String(minute).padStart(2, "0") + '</option>'
+    ).join("");
+  }
+
   function currentFilter() {
     const chip = $(".chip.active");
     return chip ? chip.dataset.filter : "all";
@@ -101,7 +112,7 @@
       if (filter === "theatre" && movie.watchType !== "theatre") return false;
       if (filter === "ott" && movie.watchType !== "ott") return false;
       if (filter === "favorites" && !movie.isFavorite) return false;
-      const searchable = [movie.title, movie.language, movie.platform, movie.review].join(" ").toLowerCase();
+      const searchable = [movie.title, movie.description, movie.language, movie.platform, movie.review].join(" ").toLowerCase();
       return !search || searchable.includes(search);
     });
     const sort = $("#sortSelect").value;
@@ -128,7 +139,7 @@
       const rating = movie.rating === null || movie.rating === undefined ? "—" : Number(movie.rating).toFixed(1);
       const details = [movie.releaseYear, movie.language, formatDate(movie.watchedAt)].filter(Boolean).join(" · ");
       const type = movie.watchType === "theatre" ? "THEATRE" : "OTT";
-      return '<article class="movie-card"><div class="poster">' + posterMarkup(movie) +
+      return '<article class="movie-card" data-open="' + id + '"><div class="poster">' + posterMarkup(movie) +
         '<span class="poster-badge">' + type + '</span><button class="favorite-toggle ' + (movie.isFavorite ? "on" : "") +
         '" data-favorite="' + id + '" title="Toggle favourite" aria-label="Toggle favourite">' + (movie.isFavorite ? "♥" : "♡") +
         '</button></div><div class="movie-info"><div class="movie-title-row"><h3 class="movie-title">' + escapeHtml(movie.title) +
@@ -155,7 +166,14 @@
     $("#movieTitle").value = movie?.title || "";
     $("#watchType").value = movie?.watchType || "theatre";
     $("#rating").value = movie?.rating ?? "";
-    $("#watchedAt").value = formatDateTimeLocal(movie?.watchedAt);
+    const watchedLocal = formatDateTimeLocal(movie?.watchedAt).split("T");
+    $("#watchedDate").value = watchedLocal[0];
+    const watchedParts = (watchedLocal[1] || "19:00").split(":");
+    const hour24 = Number(watchedParts[0]);
+    $("#watchedHour").value = String(hour24 % 12 || 12).padStart(2, "0");
+    $("#watchedMinute").value = String(watchedParts[1] || "00").padStart(2, "0");
+    $("#watchedPeriod").value = hour24 >= 12 ? "PM" : "AM";
+    $("#description").value = movie?.description || "";
     $("#releaseYear").value = movie?.releaseYear ?? "";
     $("#language").value = movie?.language || "";
     $("#platform").value = movie?.platform || "";
@@ -174,15 +192,19 @@
   async function saveMovie(event) {
     event.preventDefault();
     $("#movieError").textContent = "";
-    const dateValue = $("#watchedAt").value;
-    const date = new Date(dateValue);
+    const dateValue = $("#watchedDate").value;
+    const [year, month, day] = dateValue.split("-").map(Number);
+    const hour12 = Number($("#watchedHour").value);
+    const hour24 = (hour12 % 12) + ($("#watchedPeriod").value === "PM" ? 12 : 0);
+    const minute = Number($("#watchedMinute").value);
+    const date = new Date(year, month - 1, day, hour24, minute, 0);
     if (!dateValue || Number.isNaN(date.getTime())) {
       $("#movieError").textContent = "Please choose a valid watched date and time.";
       return;
     }
     const body = {
       title: $("#movieTitle").value, watchType: $("#watchType").value, rating: $("#rating").value,
-      watchedAt: date.toISOString(), releaseYear: $("#releaseYear").value,
+      watchedAt: date.toISOString(), description: $("#description").value, releaseYear: $("#releaseYear").value,
       language: $("#language").value, platform: $("#platform").value,
       posterUrl: $("#posterUrl").value, review: $("#review").value, isFavorite: $("#isFavorite").checked
     };
@@ -208,7 +230,7 @@
     if (!movie) return;
     const body = {
       title: movie.title, watchType: movie.watchType, rating: movie.rating, watchedAt: movie.watchedAt,
-      releaseYear: movie.releaseYear, language: movie.language, platform: movie.platform,
+      description: movie.description, releaseYear: movie.releaseYear, language: movie.language, platform: movie.platform,
       posterUrl: movie.posterUrl, review: movie.review, isFavorite: !movie.isFavorite
     };
     try {
@@ -228,10 +250,35 @@
     } catch (error) { toast(error.message); }
   }
 
+  function openMovieDetails(movie) {
+    if (!movie) return;
+    $("#detailTitle").textContent = movie.title;
+    $("#detailMeta").textContent = [movie.releaseYear, movie.language, movie.watchType === "theatre" ? "Theatre" : "OTT", movie.platform].filter(Boolean).join(" · ");
+    $("#detailRating").textContent = movie.rating === null || movie.rating === undefined ? "Not rated yet" : "★ " + Number(movie.rating).toFixed(1) + " / 10";
+    $("#detailDescription").textContent = movie.description || "No movie description added yet. Choose Edit movie to add a synopsis.";
+    $("#detailWatch").textContent = formatDate(movie.watchedAt) + " · " + formatTime12(movie.watchedAt);
+    $("#detailReview").textContent = movie.review || "You haven't written a review for this movie yet.";
+    $("#detailPoster").innerHTML = posterMarkup(movie);
+    const image = $("#detailPoster img");
+    if (image) image.addEventListener("error", () => {
+      image.hidden = true;
+      if (image.nextElementSibling) image.nextElementSibling.hidden = false;
+    }, { once: true });
+    $("#detailEditBtn").onclick = () => {
+      $("#movieDetailsModal").classList.add("hidden");
+      openModal(movie);
+    };
+    $("#movieDetailsModal").classList.remove("hidden");
+  }
+
+  function closeMovieDetails() {
+    $("#movieDetailsModal").classList.add("hidden");
+  }
+
   function exportCsv() {
     const rows = visibleMovies();
     if (!rows.length) return toast("There are no movies to export.");
-    const columns = ["title", "watchType", "watchedAt", "rating", "releaseYear", "language", "platform", "review", "isFavorite"];
+    const columns = ["title", "watchType", "watchedAt", "rating", "releaseYear", "language", "platform", "description", "review", "isFavorite"];
     const csvCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
     const csv = [columns.join(","), ...rows.map(movie => columns.map(key => csvCell(movie[key])).join(","))].join("\r\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
@@ -305,11 +352,17 @@
         if (movie) openModal(movie);
       }
       if (remove) deleteMovie(Number(remove.dataset.delete));
+      if (!favorite && !edit && !remove) {
+        const card = event.target.closest("[data-open]");
+        if (card) openMovieDetails(state.movies.find(item => Number(item.id) === Number(card.dataset.open)));
+      }
     });
+    $("[data-close-details]").forEach(button => button.addEventListener("click", closeMovieDetails));
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeModal(); });
   }
 
   async function boot() {
+    populateTimeOptions();
     bindEvents();
     try {
       const data = await api("/api/auth/me");
