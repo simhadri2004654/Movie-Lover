@@ -357,7 +357,7 @@
         if (card) openMovieDetails(state.movies.find(item => Number(item.id) === Number(card.dataset.open)));
       }
     });
-    $("[data-close-details]").forEach(button => button.addEventListener("click", closeMovieDetails));
+    document.querySelectorAll("[data-close-details]").forEach(button => button.addEventListener("click", closeMovieDetails));
     document.addEventListener("keydown", event => { if (event.key === "Escape") closeModal(); });
   }
 
