@@ -334,8 +334,8 @@ app.put("/api/movies/:id", requireAuth, async (req, res, next) => {
     const movie = parseMovie(req.body);
     const result = await pool.query(
       "UPDATE movies SET title = $1, watch_type = $2, watched_at = $3, rating = $4, " +
-      "release_year = $5, language = $6, platform = $7, poster_url = $8, review = $9, " +
-      "description = $10, review = $11, is_favorite = $12, updated_at = NOW() WHERE id = $13 AND user_id = $14 " +
+      "release_year = $5, language = $6, platform = $7, poster_url = $8, " +
+      "description = $9, review = $10, is_favorite = $11, updated_at = NOW() WHERE id = $12 AND user_id = $13 " +
       "RETURNING id, title, watch_type AS \"watchType\", watched_at AS \"watchedAt\", rating, " +
       "release_year AS \"releaseYear\", language, platform, poster_url AS \"posterUrl\", description, review, is_favorite AS \"isFavorite\"",
       [movie.title, movie.watchType, movie.watchedAt, movie.rating, movie.releaseYear,
