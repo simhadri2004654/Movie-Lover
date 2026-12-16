@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0c12">
+  <meta name="description" content="Your personal cinema journal. Remember every story, every show, every emotion.">
+  <title>ReelVault — Your Cinema Journal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main id="authScreen" class="auth-shell">
+    <section class="auth-art">
+      <div class="brand"><span class="brand-mark">R</span><span>REEL<span class="brand-gold">VAULT</span></span></div>
+      <div class="auth-art-copy"><p class="eyebrow">YOUR PERSONAL CINEMA JOURNAL</p><h1>Every film.<br>Every feeling.<br><em>Forever yours.</em></h1><p class="auth-lead">A home for the stories that stay with you. Keep your theatre memories, OTT nights and all-time favourites in one beautiful place.</p></div>
+      <div class="film-strip"><span>✦</span><span>01</span><span>02</span><span>03</span><span>04</span><span>✦</span></div><p class="art-foot">MADE FOR THE LOVE OF CINEMA</p>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-mobile-brand brand"><span class="brand-mark">R</span><span>REEL<span class="brand-gold">VAULT</span></span></div>
+      <div class="auth-card"><p class="eyebrow" id="authEyebrow">WELCOME BACK</p><h2 id="authTitle">Your story continues.</h2><p class="muted" id="authSubtitle">Sign in to open your cinema journal.</p>
+        <div class="auth-tabs"><button class="auth-tab active" data-auth-mode="login">Sign in</button><button class="auth-tab" data-auth-mode="register">Create account</button></div>
+        <form id="authForm">
+          <label id="nameWrap" class="field hidden">Your name<input id="name" autocomplete="name" maxlength="80" placeholder="What should we call you?"></label>
+          <label class="field">Email address<input id="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+          <label class="field">Password<input id="password" type="password" autocomplete="current-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <button class="btn btn-primary full" id="authSubmit" type="submit">Enter ReelVault <span>↗</span></button><p class="form-error" id="authError" role="alert"></p>
+        </form><p class="auth-note">Your journal is private. Only you can see your collection.</p>
+      </div><p class="panel-footer">A LITTLE SPACE FOR A LOT OF STORIES <span>✦</span></p>
+    </section>
+  </main>
+  <div id="appScreen" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand side-brand"><span class="brand-mark">R</span><span>REEL<span class="brand-gold">VAULT</span></span></div>
+      <div class="side-label">YOUR SPACE</div>
+      <nav class="side-nav"><button class="nav-link active" data-view="all"><span>▦</span> My collection</button><button class="nav-link" data-view="theatre"><span>▣</span> Theatre diaries</button><button class="nav-link" data-view="ott"><span>▤</span> OTT nights</button><button class="nav-link" data-view="favorites"><span>♡</span> Favourites</button></nav>
+      <div class="sidebar-bottom"><div class="quote-card"><span class="quote-mark">“</span><p>We don't remember days, we remember moments.</p><small>YOUR CINEMA, YOUR MEMORIES</small></div>
+        <div class="profile-row"><div class="avatar" id="avatar">R</div><div class="profile-meta"><strong id="profileName">Movie lover</strong><small id="profileEmail"></small></div><button id="logoutBtn" class="icon-btn" title="Sign out" aria-label="Sign out">↗</button></div>
+      </div>
+    </aside>
+    <section class="main-area">
+      <header class="topbar"><button id="menuBtn" class="icon-btn mobile-menu" aria-label="Open menu">☰</button><div class="crumb">YOUR SPACE <span>/</span> <strong id="crumbName">MY COLLECTION</strong></div><div class="top-actions"><span class="today-label" id="todayLabel"></span><button id="addTopBtn" class="btn btn-primary"><span>＋</span> Add a movie</button></div></header>
+      <div class="content">
+        <section class="welcome-row"><div><p class="eyebrow">THE SHOW MUST GO ON</p><h1 id="welcomeTitle">Your cinema, <em>your story.</em></h1><p class="muted">Every watch is a memory worth keeping.</p></div><div class="welcome-stamp"><span>✦</span><small>EST.</small><strong>YOUR<br>JOURNAL</strong></div></section>
+        <section class="stats-grid">
+          <article class="stat-card stat-main"><div class="stat-top"><span>TOTAL WATCHED</span><span class="stat-icon">▦</span></div><strong id="statTotal">0</strong><small>Films in your collection</small></article>
+          <article class="stat-card"><div class="stat-top"><span>THEATRE</span><span class="stat-icon">▣</span></div><strong id="statTheatre">0</strong><small>Big screen memories</small></article>
+          <article class="stat-card"><div class="stat-top"><span>OTT</span><span class="stat-icon">▤</span></div><strong id="statOtt">0</strong><small>At-home movie nights</small></article>
+          <article class="stat-card"><div class="stat-top"><span>YOUR AVERAGE</span><span class="stat-icon">★</span></div><strong id="statRating">—</strong><small>Out of 10 stars</small></article>
+        </section>
+        <section class="collection-section"><div class="section-heading"><div><p class="eyebrow">THE ARCHIVE</p><h2 id="collectionTitle">Your collection <span id="movieCount" class="count-pill">0</span></h2></div><button id="exportBtn" class="btn btn-quiet">↓ Export journal</button></div>
+          <div class="toolbar"><label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Find a film in your memories..."></label><select id="sortSelect" aria-label="Sort movies"><option value="recent">Recently watched</option><option value="oldest">Oldest first</option><option value="top">Top rated</option><option value="lowest">Lowest rated</option><option value="title">Title A–Z</option></select></div>
+          <div id="filterChips" class="filter-chips"><button class="chip active" data-filter="all">All films</button><button class="chip" data-filter="theatre">Theatre</button><button class="chip" data-filter="ott">OTT</button><button class="chip" data-filter="favorites">♥ Favourites</button></div>
+          <div id="movieGrid" class="movie-grid"></div>
+          <div id="emptyState" class="empty-state hidden"><div class="empty-reel">✦</div><h3>Your next favourite memory starts here.</h3><p>Add the films you've watched and build your personal cinema archive.</p><button class="btn btn-primary" id="emptyAddBtn">＋ Add your first movie</button></div>
+        </section><footer class="app-footer"><span>REELVAULT</span><span>KEEP THE STORIES ALIVE <b>✦</b></span></footer>
+      </div>
+    </section>
+  </div>
+  <div id="movieModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" data-close-modal></div><section class="modal-card"><div class="modal-head"><div><p class="eyebrow">ADD TO YOUR ARCHIVE</p><h2 id="modalTitle">A new memory.</h2></div><button class="icon-btn" data-close-modal aria-label="Close">×</button></div>
+      <form id="movieForm"><div class="form-grid">
+        <label class="field span-two">Movie title *<input id="movieTitle" required maxlength="160" placeholder="e.g. A beautiful cinema experience"></label>
+        <label class="field">Where did you watch? *<select id="watchType" required><option value="theatre">🎬 Theatre</option><option value="ott">▣ OTT / Streaming</option></select></label>
+        <label class="field">Your rating / 10<input id="rating" type="number" min="0" max="10" step="0.1" placeholder="e.g. 8.5"></label>
+        <label class="field">Watched date & time *<input id="watchedAt" type="datetime-local" required></label>
+        <label class="field">Release year<input id="releaseYear" type="number" min="1888" max="2100" placeholder="2026"></label>
+        <label class="field">Language<input id="language" maxlength="40" placeholder="Telugu, Hindi..."></label>
+        <label class="field">Theatre / OTT platform<input id="platform" maxlength="80" placeholder="PVR, Netflix, Prime..."></label>
+        <label class="field span-two">Poster image URL<input id="posterUrl" type="url" maxlength="1000" placeholder="https://... (optional)"></label>
+        <label class="field span-two">Your review / memory<textarea id="review" rows="3" maxlength="3000" placeholder="What made this movie special?"></textarea></label>
+        <label class="favorite-check span-two"><input id="isFavorite" type="checkbox"><span>♥</span> Save this as a favourite</label>
+      </div><p class="form-error" id="movieError" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-quiet" data-close-modal>Cancel</button><button type="submit" class="btn btn-primary" id="saveMovieBtn">Save to journal ↗</button></div></form>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
