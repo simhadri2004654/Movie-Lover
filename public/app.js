@@ -118,9 +118,8 @@
     const title = escapeHtml(movie.title);
     const placeholder = '<div class="poster-placeholder"><span>✦</span><strong>' + title + '</strong></div>';
     if (!movie.posterUrl) return placeholder;
-    return '<img src="' + escapeHtml(movie.posterUrl) + '" alt="' + title + ' poster" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'' + placeholder.replace(/'/g, "&#39;") + '\'">';
+    return '<img src="' + escapeHtml(movie.posterUrl) + '" alt="' + title + ' poster" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><div class="poster-placeholder" hidden><span>✦</span><strong>' + title + '</strong></div>';
   }
-
   function renderMovies() {
     const movies = visibleMovies();
     $("#movieCount").textContent = movies.length;
