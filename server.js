@@ -85,16 +85,19 @@ function createToken(user) {
 }
 
 function setSession(res, user) {
-  res.cookie(COOKIE_NAME, createToken(user), cookieOptions);
+  const parts = [
+    COOKIE_NAME + "=" + encodeURIComponent(createToken(user)),
+    "Path=/", "HttpOnly", "SameSite=Lax",
+    "Max-Age=" + Math.floor(cookieOptions.maxAge / 1000)
+  ];
+  if (isProduction) parts.push("Secure");
+  res.append("Set-Cookie", parts.join("; "));
 }
 
 function clearSession(res) {
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "lax",
-    path: "/"
-  });
+  const parts = [COOKIE_NAME + "=", "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  if (isProduction) parts.push("Secure");
+  res.append("Set-Cookie", parts.join("; "));
 }
 
 function requireAuth(req, res, next) {
