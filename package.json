@@ -1,16 +1,15 @@
 {
-  "name": "reelvault",
+  "name": "movies143",
   "version": "1.0.0",
   "private": true,
-  "description": "A personal Telugu cinema watch journal and movie diary",
+  "description": "Movies143 movie discovery, personal watchlists, and theatre / OTT availability alerts",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check public/app.js"
   },
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "dependencies": {
     "bcryptjs": "2.4.3",
     "dotenv": "16.4.7",

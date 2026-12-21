@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: reelvault
+    name: movies143
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm install --omit=dev
+    buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
     envVars:
@@ -12,15 +12,21 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: reelvault-db
+          name: movies143-db
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
+      - key: TMDB_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
 
 databases:
-  - name: reelvault-db
-    databaseName: reelvault
-    user: reelvault
+  - name: movies143-db
+    databaseName: movies143
+    user: movies143
     plan: free
     region: singapore
     postgresMajorVersion: 18

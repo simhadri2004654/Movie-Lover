@@ -1,374 +1,413 @@
-(() => {
-  "use strict";
-  const $ = selector => document.querySelector(selector);
-  const $$ = selector => Array.from(document.querySelectorAll(selector));
-  const state = { user: null, movies: [], view: "all", authMode: "login", editingId: null, toastTimer: null };
+const state = {
+  user: null,
+  movies: [],
+  watchlist: [],
+  notifications: [],
+  view: 'discover',
+  filter: 'all',
+  authMode: 'login',
+  activeMovie: null
+};
 
-  async function api(url, options = {}) {
-    const response = await fetch(url, {
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-      ...options
-    });
-    const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
-    if (!response.ok) {
-      if (response.status === 401 && url !== "/api/auth/login" && url !== "/api/auth/register") showAuth();
-      throw new Error(data.error || "Something went wrong.");
+const $ = selector => document.querySelector(selector);
+const $$ = selector => Array.from(document.querySelectorAll(selector));
+const posterUrl = path => path ? 'https://image.tmdb.org/t/p/w500' + path : '';
+const backdropUrl = path => path ? 'https://image.tmdb.org/t/p/w1280' + path : '';
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function toast(message) {
+  const element = $('#toast');
+  element.textContent = message;
+  element.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.classList.remove('show'), 2800);
+}
+
+async function api(path, options) {
+  const config = Object.assign({ credentials: 'same-origin' }, options || {});
+  config.headers = Object.assign({ 'Content-Type': 'application/json' }, config.headers || {});
+  const response = await fetch(path, config);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+function movieCard(movie, savedItem) {
+  const id = Number(movie.id || movie.tmdb_id);
+  const image = posterUrl(movie.poster_path);
+  const year = (movie.release_date || '').slice(0, 4);
+  const rating = Number(movie.vote_average || 0);
+  const saved = savedItem || state.watchlist.find(item => Number(item.tmdb_id) === id);
+  const status = saved ? '<span class="card-status">' + escapeHtml(saved.status) + '</span>' : '';
+  return '<article class="movie-card">' +
+    '<button class="poster-wrap" data-action="details" data-id="' + id + '" aria-label="View ' + escapeHtml(movie.title || movie.name) + '">' +
+      (image ? '<img loading="lazy" src="' + image + '" alt="' + escapeHtml(movie.title || movie.name) + '">' :
+        '<span class="poster-placeholder">' + escapeHtml(movie.title || movie.name || 'Movie') + '</span>') +
+      (rating ? '<span class="rating-badge">★ ' + rating.toFixed(1) + '</span>' : '') +
+      '<span class="movie-overlay"><span></span><span class="overlay-button">' + (saved ? '✓' : '+') + '</span></span>' +
+    '</button>' +
+    '<div class="movie-info"><h3 title="' + escapeHtml(movie.title || movie.name) + '">' + escapeHtml(movie.title || movie.name) + '</h3>' +
+      '<p>' + escapeHtml(year || 'Release date TBA') + (movie.original_language ? ' · ' + escapeHtml(movie.original_language.toUpperCase()) : '') + '</p>' +
+      status + '</div>' +
+    '</article>';
+}
+
+function emptyState(title, description, symbol) {
+  return '<div class="empty-state"><span>' + (symbol || '✦') + '</span><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(description) + '</p></div>';
+}
+
+function renderMovies(target, movies, emptyTitle, emptyDescription) {
+  const element = $(target);
+  if (!movies.length) {
+    element.innerHTML = emptyState(emptyTitle, emptyDescription);
+    return;
+  }
+  element.innerHTML = movies.map(movie => movieCard(movie)).join('');
+}
+
+function setView(view) {
+  state.view = view;
+  $$('.view').forEach(section => section.classList.toggle('active', section.id === view + '-view'));
+  $$('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.view === view));
+  $('#current-section').textContent = view === 'discover' ? 'Discover' : view === 'watchlist' ? 'My watchlist' : 'Availability alerts';
+  $('#sidebar').classList.remove('open');
+  if (view === 'watchlist') loadWatchlist();
+  if (view === 'alerts') loadNotifications();
+}
+
+function renderProfile() {
+  const signedIn = Boolean(state.user);
+  $('#profile-name').textContent = signedIn ? state.user.name : 'Guest';
+  $('#profile-caption').textContent = signedIn ? state.user.email : 'Sign in to sync your list';
+  $('#avatar').textContent = signedIn ? (state.user.name || 'M').slice(0, 1).toUpperCase() : 'G';
+  $('#profile-action').textContent = signedIn ? '↗' : '＋';
+  $('#profile-action').setAttribute('aria-label', signedIn ? 'Sign out' : 'Sign in');
+  $('#top-auth').textContent = signedIn ? 'Sign out' : 'Sign in';
+}
+
+function updateWatchCount() {
+  $('#watch-count').textContent = state.watchlist.length;
+  const unread = state.notifications.filter(item => !item.read_at).length;
+  $('#alert-dot').hidden = unread === 0;
+  $('#top-alert-dot').hidden = unread === 0;
+}
+
+async function loadTrending() {
+  const grid = $('#trending-grid');
+  try {
+    const data = await api('/api/movies/trending');
+    state.movies = data.results || [];
+    renderMovies('#trending-grid', state.movies.slice(0, 10), 'No trending films yet', 'Try refreshing in a moment.');
+  } catch (error) {
+    grid.innerHTML = emptyState('Movie search needs one setup step', error.message, '✦');
+  }
+}
+
+async function loadWatchlist() {
+  if (!state.user) {
+    $('#watchlist-grid').innerHTML = emptyState('Sign in to build your list', 'Your personal watchlist will be saved securely to your account.', '▣');
+    return;
+  }
+  try {
+    const data = await api('/api/watchlist');
+    state.watchlist = data.results || [];
+    const counts = {
+      total: state.watchlist.length,
+      planned: state.watchlist.filter(item => item.status === 'planned').length,
+      watching: state.watchlist.filter(item => item.status === 'watching').length,
+      watched: state.watchlist.filter(item => item.status === 'watched').length
+    };
+    $('#stat-total').textContent = counts.total;
+    $('#stat-planned').textContent = counts.planned;
+    $('#stat-watching').textContent = counts.watching;
+    $('#stat-watched').textContent = counts.watched;
+    const visible = state.filter === 'all' ? state.watchlist : state.watchlist.filter(item => item.status === state.filter);
+    $('#watch-results-count').textContent = visible.length + ' films';
+    const grid = $('#watchlist-grid');
+    if (!visible.length) {
+      grid.innerHTML = emptyState(state.filter === 'all' ? 'Your list starts here' : 'Nothing in this section yet',
+        state.filter === 'all' ? 'Search for a movie and tap the plus icon to save it.' : 'Change a movie status or choose another filter.', '▣');
+    } else {
+      grid.innerHTML = visible.map(item => movieCard({
+        id: item.tmdb_id, title: item.title, poster_path: item.poster_path, release_date: item.release_date
+      }, item) + '<div class="watch-edit-row"><select data-status-id="' + item.id + '" aria-label="Change status">' +
+        '<option value="planned"' + (item.status === 'planned' ? ' selected' : '') + '>To watch</option>' +
+        '<option value="watching"' + (item.status === 'watching' ? ' selected' : '') + '>Watching</option>' +
+        '<option value="watched"' + (item.status === 'watched' ? ' selected' : '') + '>Watched</option>' +
+        '</select><button class="read-button" data-action="remove" data-id="' + item.id + '">Remove</button></div>').join('');
     }
-    return data;
+    updateWatchCount();
+  } catch (error) {
+    toast(error.message);
   }
+}
 
-  function toast(message) {
-    const node = $("#toast");
-    node.textContent = message;
-    node.classList.add("show");
-    clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => node.classList.remove("show"), 2600);
+async function runSearch(query) {
+  const block = $('#search-results-block');
+  const grid = $('#search-grid');
+  block.hidden = false;
+  $('#search-heading').textContent = 'Results for "' + query + '"';
+  grid.innerHTML = '<div class="loading-state">Searching the movie library...</div>';
+  try {
+    const data = await api('/api/movies/search?q=' + encodeURIComponent(query));
+    renderMovies('#search-grid', data.results || [], 'No movies found', 'Try a different title or spelling.');
+    block.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (error) {
+    grid.innerHTML = emptyState('Search is unavailable', error.message, '⌕');
   }
+}
 
-  function showAuth() {
-    state.user = null;
-    $("#appScreen").classList.add("hidden");
-    $("#authScreen").classList.remove("hidden");
+async function showDetails(id) {
+  try {
+    const movie = await api('/api/movies/' + id);
+    state.activeMovie = movie;
+    $('#detail-title').textContent = movie.title || 'Movie details';
+    $('#detail-meta').innerHTML = [
+      movie.release_date ? escapeHtml(movie.release_date.slice(0, 4)) : 'Release date TBA',
+      movie.runtime ? movie.runtime + ' min' : '',
+      movie.vote_average ? '★ ' + Number(movie.vote_average).toFixed(1) : '',
+      movie.original_language ? escapeHtml(movie.original_language.toUpperCase()) : ''
+    ].filter(Boolean).map(item => '<span>' + item + '</span>').join('');
+    $('#detail-overview').textContent = movie.overview || 'No description is available for this title yet.';
+    $('#detail-backdrop').style.backgroundImage = movie.backdrop_path
+      ? 'linear-gradient(0deg, #1b1820, transparent), url("' + backdropUrl(movie.backdrop_path) + '")'
+      : '';
+    const saved = state.watchlist.find(item => Number(item.tmdb_id) === Number(movie.id));
+    $('#detail-actions').innerHTML = saved
+      ? '<button class="secondary-button" data-action="remove" data-id="' + saved.id + '">Remove from watchlist</button>'
+      : '<button class="primary-button" data-action="add" data-id="' + movie.id + '">＋ Add to watchlist</button>';
+    $('#detail-providers').textContent = 'Checking theatre and OTT options...';
+    $('#movie-modal').hidden = false;
+    api('/api/movies/' + id + '/providers').then(result => {
+      const india = result.india;
+      const names = [].concat(india && india.flatrate || []).concat(india && india.rent || []).concat(india && india.buy || [])
+        .map(provider => provider.provider_name);
+      $('#detail-providers').textContent = names.length
+        ? 'OTT options in India: ' + Array.from(new Set(names)).join(', ')
+        : 'No India OTT provider details are listed for this title right now.';
+    }).catch(() => { $('#detail-providers').textContent = 'OTT availability details are not available right now.'; });
+  } catch (error) {
+    toast(error.message);
   }
+}
 
-  function showApp(user) {
-    state.user = user;
-    $("#authScreen").classList.add("hidden");
-    $("#appScreen").classList.remove("hidden");
-    $("#profileName").textContent = user.name;
-    $("#profileEmail").textContent = user.email;
-    $("#avatar").textContent = (user.name || "R").trim().charAt(0).toUpperCase();
-    $("#welcomeTitle").innerHTML = "Your cinema, <em>" + escapeHtml(firstName(user.name)) + ".</em>";
-    $("#todayLabel").textContent = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date());
-    loadAll();
+async function addToWatchlist(id) {
+  if (!state.user) {
+    openAuth('login');
+    toast('Sign in to save movies to your watchlist.');
+    return;
   }
-
-  function firstName(name) { return String(name || "your story").trim().split(/\s+/)[0]; }
-
-  function escapeHtml(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
-  }
-
-  function formatDate(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "";
-    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(date);
-  }
-
-  function formatDateTimeLocal(value) {
-    const date = value ? new Date(value) : new Date();
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
-  }
-
-  function formatTime12(value) {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
-  }
-
-  function populateTimeOptions() {
-    $("#watchedMinute").innerHTML = Array.from({ length: 60 }, (_, minute) =>
-      '<option value="' + String(minute).padStart(2, "0") + '">' + String(minute).padStart(2, "0") + '</option>'
-    ).join("");
-  }
-
-  function currentFilter() {
-    const chip = $(".chip.active");
-    return chip ? chip.dataset.filter : "all";
-  }
-
-  function setView(view) {
-    state.view = view;
-    $$(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
-    $$(".chip").forEach(button => button.classList.toggle("active", button.dataset.filter === view));
-    const labels = { all: "MY COLLECTION", theatre: "THEATRE DIARIES", ott: "OTT NIGHTS", favorites: "FAVOURITES" };
-    const titles = { all: "Your collection", theatre: "Theatre diaries", ott: "OTT nights", favorites: "Your favourites" };
-    $("#crumbName").textContent = labels[view] || labels.all;
-    $("#collectionTitle").childNodes[0].textContent = titles[view] + " ";
-    renderMovies();
-    $("#sidebar").classList.remove("open");
-  }
-
-  async function loadAll() {
-    try {
-      const [movieData, statsData] = await Promise.all([api("/api/movies"), api("/api/stats")]);
-      state.movies = movieData.movies || [];
-      const stats = statsData.stats || {};
-      $("#statTotal").textContent = stats.total || 0;
-      $("#statTheatre").textContent = stats.theatre || 0;
-      $("#statOtt").textContent = stats.ott || 0;
-      $("#statRating").textContent = stats.average_rating ?? "—";
-      renderMovies();
-    } catch (error) { toast(error.message); }
-  }
-
-  function visibleMovies() {
-    const search = $("#searchInput").value.trim().toLowerCase();
-    const filter = currentFilter();
-    let movies = state.movies.filter(movie => {
-      if (filter === "theatre" && movie.watchType !== "theatre") return false;
-      if (filter === "ott" && movie.watchType !== "ott") return false;
-      if (filter === "favorites" && !movie.isFavorite) return false;
-      const searchable = [movie.title, movie.description, movie.language, movie.platform, movie.review].join(" ").toLowerCase();
-      return !search || searchable.includes(search);
+  const movie = state.activeMovie && Number(state.activeMovie.id) === Number(id)
+    ? state.activeMovie
+    : state.movies.find(item => Number(item.id) === Number(id));
+  if (!movie) return showDetails(id);
+  try {
+    await api('/api/watchlist', {
+      method: 'POST',
+      body: JSON.stringify({
+        tmdb_id: movie.id, title: movie.title, original_title: movie.original_title,
+        poster_path: movie.poster_path, backdrop_path: movie.backdrop_path,
+        release_date: movie.release_date, overview: movie.overview
+      })
     });
-    const sort = $("#sortSelect").value;
-    movies = movies.slice();
-    if (sort === "oldest") movies.sort((a, b) => new Date(a.watchedAt) - new Date(b.watchedAt));
-    else if (sort === "top") movies.sort((a, b) => (Number(b.rating) || -1) - (Number(a.rating) || -1));
-    else if (sort === "lowest") movies.sort((a, b) => (Number(a.rating) || 99) - (Number(b.rating) || 99));
-    else if (sort === "title") movies.sort((a, b) => a.title.localeCompare(b.title));
-    else movies.sort((a, b) => new Date(b.watchedAt) - new Date(a.watchedAt));
-    return movies;
+    toast('Added to your watchlist.');
+    await loadWatchlist();
+    if (state.activeMovie) {
+      const item = state.watchlist.find(entry => Number(entry.tmdb_id) === Number(id));
+      if (item) $('#detail-actions').innerHTML = '<button class="secondary-button" data-action="remove" data-id="' + item.id + '">Remove from watchlist</button>';
+    }
+  } catch (error) {
+    toast(error.message);
   }
+}
 
-  function posterMarkup(movie) {
-    const title = escapeHtml(movie.title);
-    const placeholder = '<div class="poster-placeholder"><span>✦</span><strong>' + title + '</strong></div>';
-    if (!movie.posterUrl) return placeholder;
-    return '<img src="' + escapeHtml(movie.posterUrl) + '" alt="' + title + ' poster" loading="lazy" referrerpolicy="no-referrer"><div class="poster-placeholder" hidden><span>✦</span><strong>' + title + '</strong></div>';
+async function removeFromWatchlist(id) {
+  try {
+    await api('/api/watchlist/' + id, { method: 'DELETE' });
+    toast('Removed from your watchlist.');
+    if (state.view === 'watchlist') await loadWatchlist();
+    else {
+      state.watchlist = state.watchlist.filter(entry => Number(entry.id) !== Number(id));
+      updateWatchCount();
+      if (state.activeMovie) $('#detail-actions').innerHTML = '<button class="primary-button" data-action="add" data-id="' + state.activeMovie.id + '">＋ Add to watchlist</button>';
+    }
+  } catch (error) {
+    toast(error.message);
   }
-  function renderMovies() {
-    const movies = visibleMovies();
-    $("#movieCount").textContent = movies.length;
-    $("#movieGrid").innerHTML = movies.map(movie => {
-      const id = Number(movie.id);
-      const rating = movie.rating === null || movie.rating === undefined ? "—" : Number(movie.rating).toFixed(1);
-      const details = [movie.releaseYear, movie.language, formatDate(movie.watchedAt)].filter(Boolean).join(" · ");
-      const type = movie.watchType === "theatre" ? "THEATRE" : "OTT";
-      return '<article class="movie-card" data-open="' + id + '"><div class="poster">' + posterMarkup(movie) +
-        '<span class="poster-badge">' + type + '</span><button class="favorite-toggle ' + (movie.isFavorite ? "on" : "") +
-        '" data-favorite="' + id + '" title="Toggle favourite" aria-label="Toggle favourite">' + (movie.isFavorite ? "♥" : "♡") +
-        '</button></div><div class="movie-info"><div class="movie-title-row"><h3 class="movie-title">' + escapeHtml(movie.title) +
-        '</h3><span class="movie-rating">★ ' + rating + '</span></div><p class="movie-meta">' + escapeHtml(details || "A new memory") +
-        (movie.platform ? " · " + escapeHtml(movie.platform) : "") + '</p><p class="movie-review">' +
-        escapeHtml(movie.review || "No review added yet. Your memory is safe here.") +
-        '</p><div class="movie-actions"><button data-edit="' + id + '">✎ Edit details</button><button data-delete="' + id + '">Delete ×</button></div></div></article>';
-    }).join("");
-    document.querySelectorAll("#movieGrid .poster img").forEach(image => image.addEventListener("error", () => {
-      image.hidden = true;
-      if (image.nextElementSibling) image.nextElementSibling.hidden = false;
-    }, { once: true }));
-    $("#emptyState").classList.toggle("hidden", movies.length !== 0);
-    $("#movieGrid").classList.toggle("hidden", movies.length === 0);
-  }
+}
 
-  function openModal(movie = null) {
-    state.editingId = movie ? Number(movie.id) : null;
-    $("#movieForm").reset();
-    $("#movieError").textContent = "";
-    $("#modalTitle").textContent = movie ? "Edit this memory." : "A new memory.";
-    $(".modal-head .eyebrow").textContent = movie ? "UPDATE YOUR ARCHIVE" : "ADD TO YOUR ARCHIVE";
-    $("#saveMovieBtn").textContent = movie ? "Save changes ↗" : "Save to journal ↗";
-    $("#movieTitle").value = movie?.title || "";
-    $("#watchType").value = movie?.watchType || "theatre";
-    $("#rating").value = movie?.rating ?? "";
-    const watchedLocal = formatDateTimeLocal(movie?.watchedAt).split("T");
-    $("#watchedDate").value = watchedLocal[0];
-    const watchedParts = (watchedLocal[1] || "19:00").split(":");
-    const hour24 = Number(watchedParts[0]);
-    $("#watchedHour").value = String(hour24 % 12 || 12).padStart(2, "0");
-    $("#watchedMinute").value = String(watchedParts[1] || "00").padStart(2, "0");
-    $("#watchedPeriod").value = hour24 >= 12 ? "PM" : "AM";
-    $("#description").value = movie?.description || "";
-    $("#releaseYear").value = movie?.releaseYear ?? "";
-    $("#language").value = movie?.language || "";
-    $("#platform").value = movie?.platform || "";
-    $("#posterUrl").value = movie?.posterUrl || "";
-    $("#review").value = movie?.review || "";
-    $("#isFavorite").checked = Boolean(movie?.isFavorite);
-    $("#movieModal").classList.remove("hidden");
-    $("#movieTitle").focus();
+async function loadNotifications(force) {
+  const list = $('#notification-list');
+  if (!state.user) {
+    list.innerHTML = emptyState('Sign in to receive alerts', 'Your availability updates are linked to your private watchlist.', '♧');
+    return;
   }
-
-  function closeModal() {
-    $("#movieModal").classList.add("hidden");
-    state.editingId = null;
-  }
-
-  async function saveMovie(event) {
-    event.preventDefault();
-    $("#movieError").textContent = "";
-    const dateValue = $("#watchedDate").value;
-    const [year, month, day] = dateValue.split("-").map(Number);
-    const hour12 = Number($("#watchedHour").value);
-    const hour24 = (hour12 % 12) + ($("#watchedPeriod").value === "PM" ? 12 : 0);
-    const minute = Number($("#watchedMinute").value);
-    const date = new Date(year, month - 1, day, hour24, minute, 0);
-    if (!dateValue || Number.isNaN(date.getTime())) {
-      $("#movieError").textContent = "Please choose a valid watched date and time.";
+  list.innerHTML = '<div class="loading-state">Checking your saved films...</div>';
+  try {
+    const data = force
+      ? await api('/api/notifications/check', { method: 'POST', body: '{}' })
+      : await api('/api/notifications');
+    state.notifications = data.results || [];
+    updateWatchCount();
+    if (!state.notifications.length) {
+      list.innerHTML = emptyState('All quiet for now', 'When a saved movie reaches theatres or gets new OTT options in India, your updates will appear here.', '♧');
       return;
     }
-    const body = {
-      title: $("#movieTitle").value, watchType: $("#watchType").value, rating: $("#rating").value,
-      watchedAt: date.toISOString(), description: $("#description").value, releaseYear: $("#releaseYear").value,
-      language: $("#language").value, platform: $("#platform").value,
-      posterUrl: $("#posterUrl").value, review: $("#review").value, isFavorite: $("#isFavorite").checked
-    };
-    const button = $("#saveMovieBtn");
-    button.disabled = true;
-    button.textContent = "Saving...";
-    const wasEditing = Boolean(state.editingId);
-    try {
-      if (state.editingId) await api("/api/movies/" + state.editingId, { method: "PUT", body: JSON.stringify(body) });
-      else await api("/api/movies", { method: "POST", body: JSON.stringify(body) });
-      closeModal();
-      await loadAll();
-      toast(wasEditing ? "Your memory has been updated." : "Movie added to your journal.");
-    } catch (error) { $("#movieError").textContent = error.message; }
-    finally {
-      button.disabled = false;
-      button.textContent = wasEditing ? "Save changes ↗" : "Save to journal ↗";
+    list.innerHTML = state.notifications.map(item =>
+      '<article class="notification-item' + (!item.read_at ? ' unread' : '') + '">' +
+      '<div class="notification-symbol">' + (item.kind === 'ott' ? '▣' : '✦') + '</div>' +
+      '<div class="notification-copy"><strong>' + escapeHtml(item.title) + '</strong><p>' + escapeHtml(item.message) + '</p>' +
+      '<time>' + new Date(item.created_at).toLocaleString() + '</time></div>' +
+      (!item.read_at ? '<button class="read-button" data-action="read" data-id="' + item.id + '">Mark read</button>' : '') +
+      '</article>'
+    ).join('');
+  } catch (error) {
+    list.innerHTML = emptyState('Could not load alerts', error.message, '!');
+  }
+}
+
+function openAuth(mode) {
+  state.authMode = mode || 'login';
+  syncAuthForm();
+  $('#auth-modal').hidden = false;
+  $('#auth-error').textContent = '';
+}
+
+function syncAuthForm() {
+  const register = state.authMode === 'register';
+  $('#auth-title').textContent = register ? 'Join the movie club.' : 'Welcome back.';
+  $('#auth-description').textContent = register ? 'Create an account and start your personal cinema list.' : 'Sign in to keep your watchlist with you.';
+  $('#name-field').hidden = !register;
+  $('#auth-form [name="name"]').required = register;
+  $('#auth-form [name="password"]').autocomplete = register ? 'new-password' : 'current-password';
+  $('#auth-submit').innerHTML = register ? 'Create account <span>→</span>' : 'Sign in <span>→</span>';
+  $$('.auth-tabs button').forEach(button => button.classList.toggle('active', button.dataset.authMode === state.authMode));
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  const payload = Object.fromEntries(form.entries());
+  $('#auth-error').textContent = '';
+  $('#auth-submit').disabled = true;
+  try {
+    const data = await api('/api/auth/' + (state.authMode === 'register' ? 'register' : 'login'), {
+      method: 'POST', body: JSON.stringify(payload)
+    });
+    state.user = data.user;
+    $('#auth-modal').hidden = true;
+    renderProfile();
+    toast(state.authMode === 'register' ? 'Your Movies143 account is ready.' : 'Welcome back.');
+    await loadWatchlist();
+    if (state.view === 'alerts') await loadNotifications();
+  } catch (error) {
+    $('#auth-error').textContent = error.message;
+  } finally {
+    $('#auth-submit').disabled = false;
+  }
+}
+
+async function signOut() {
+  await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => {});
+  state.user = null;
+  state.watchlist = [];
+  state.notifications = [];
+  renderProfile();
+  updateWatchCount();
+  if (state.view === 'watchlist') loadWatchlist();
+  if (state.view === 'alerts') loadNotifications();
+  toast('You have signed out.');
+}
+
+document.addEventListener('click', async event => {
+  const viewButton = event.target.closest('[data-view]');
+  if (viewButton) {
+    event.preventDefault();
+    setView(viewButton.dataset.view);
+    return;
+  }
+  const action = event.target.closest('[data-action]');
+  if (action) {
+    const id = Number(action.dataset.id);
+    if (action.dataset.action === 'details') return showDetails(id);
+    if (action.dataset.action === 'add') return addToWatchlist(id);
+    if (action.dataset.action === 'remove') return removeFromWatchlist(id);
+    if (action.dataset.action === 'read') {
+      await api('/api/notifications/' + id + '/read', { method: 'PATCH', body: '{}' }).catch(error => toast(error.message));
+      return loadNotifications();
     }
   }
-
-  async function toggleFavorite(id) {
-    const movie = state.movies.find(item => Number(item.id) === id);
-    if (!movie) return;
-    const body = {
-      title: movie.title, watchType: movie.watchType, rating: movie.rating, watchedAt: movie.watchedAt,
-      description: movie.description, releaseYear: movie.releaseYear, language: movie.language, platform: movie.platform,
-      posterUrl: movie.posterUrl, review: movie.review, isFavorite: !movie.isFavorite
-    };
-    try {
-      await api("/api/movies/" + id, { method: "PUT", body: JSON.stringify(body) });
-      await loadAll();
-      toast(body.isFavorite ? "Added to your favourites ♥" : "Removed from favourites.");
-    } catch (error) { toast(error.message); }
+  if (event.target.closest('[data-focus-search]')) {
+    $('#search-input').focus();
+    $('#search-input').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
   }
-
-  async function deleteMovie(id) {
-    const movie = state.movies.find(item => Number(item.id) === id);
-    if (!movie || !window.confirm('Remove "' + movie.title + '" from your journal?')) return;
-    try {
-      await api("/api/movies/" + id, { method: "DELETE" });
-      await loadAll();
-      toast("Movie removed from your journal.");
-    } catch (error) { toast(error.message); }
+  if (event.target.closest('[data-close-modal]')) {
+    $('#auth-modal').hidden = true;
+    $('#movie-modal').hidden = true;
   }
+});
 
-  function openMovieDetails(movie) {
-    if (!movie) return;
-    $("#detailTitle").textContent = movie.title;
-    $("#detailMeta").textContent = [movie.releaseYear, movie.language, movie.watchType === "theatre" ? "Theatre" : "OTT", movie.platform].filter(Boolean).join(" · ");
-    $("#detailRating").textContent = movie.rating === null || movie.rating === undefined ? "Not rated yet" : "★ " + Number(movie.rating).toFixed(1) + " / 10";
-    $("#detailDescription").textContent = movie.description || "No movie description added yet. Choose Edit movie to add a synopsis.";
-    $("#detailWatch").textContent = formatDate(movie.watchedAt) + " · " + formatTime12(movie.watchedAt);
-    $("#detailReview").textContent = movie.review || "You haven't written a review for this movie yet.";
-    $("#detailPoster").innerHTML = posterMarkup(movie);
-    const image = $("#detailPoster img");
-    if (image) image.addEventListener("error", () => {
-      image.hidden = true;
-      if (image.nextElementSibling) image.nextElementSibling.hidden = false;
-    }, { once: true });
-    $("#detailEditBtn").onclick = () => {
-      $("#movieDetailsModal").classList.add("hidden");
-      openModal(movie);
-    };
-    $("#movieDetailsModal").classList.remove("hidden");
-  }
-
-  function closeMovieDetails() {
-    $("#movieDetailsModal").classList.add("hidden");
-  }
-
-  function exportCsv() {
-    const rows = visibleMovies();
-    if (!rows.length) return toast("There are no movies to export.");
-    const columns = ["title", "watchType", "watchedAt", "rating", "releaseYear", "language", "platform", "description", "review", "isFavorite"];
-    const csvCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-    const csv = [columns.join(","), ...rows.map(movie => columns.map(key => csvCell(movie[key])).join(","))].join("\r\n");
-    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "reelvault-movie-journal.csv";
-    anchor.click();
-    URL.revokeObjectURL(url);
-    toast("Your journal export is ready.");
-  }
-
-  function setAuthMode(mode) {
-    state.authMode = mode;
-    const register = mode === "register";
-    $$(".auth-tab").forEach(button => button.classList.toggle("active", button.dataset.authMode === mode));
-    $("#nameWrap").classList.toggle("hidden", !register);
-    $("#name").required = register;
-    $("#authEyebrow").textContent = register ? "START YOUR COLLECTION" : "WELCOME BACK";
-    $("#authTitle").textContent = register ? "A new chapter begins." : "Your story continues.";
-    $("#authSubtitle").textContent = register ? "Create an account for your personal cinema journal." : "Sign in to open your cinema journal.";
-    $("#authSubmit").innerHTML = register ? "Create my journal <span>↗</span>" : "Enter ReelVault <span>↗</span>";
-    $("#authError").textContent = "";
-  }
-
-  async function submitAuth(event) {
-    event.preventDefault();
-    $("#authError").textContent = "";
-    const button = $("#authSubmit");
-    button.disabled = true;
-    try {
-      const register = state.authMode === "register";
-      const body = { email: $("#email").value, password: $("#password").value };
-      if (register) body.name = $("#name").value;
-      const data = await api(register ? "/api/auth/register" : "/api/auth/login", {
-        method: "POST", body: JSON.stringify(body)
-      });
-      showApp(data.user);
-    } catch (error) { $("#authError").textContent = error.message; }
-    finally { button.disabled = false; }
-  }
-
-  async function logout() {
-    try { await api("/api/auth/logout", { method: "POST" }); } catch {}
-    showAuth();
-    $("#password").value = "";
-    setAuthMode("login");
-  }
-
-  function bindEvents() {
-    $("#authForm").addEventListener("submit", submitAuth);
-    $$(".auth-tab").forEach(button => button.addEventListener("click", () => setAuthMode(button.dataset.authMode)));
-    $("#movieForm").addEventListener("submit", saveMovie);
-    $("#addTopBtn").addEventListener("click", () => openModal());
-    $("#emptyAddBtn").addEventListener("click", () => openModal());
-    $("#exportBtn").addEventListener("click", exportCsv);
-    $("#logoutBtn").addEventListener("click", logout);
-    $("#menuBtn").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-    $("#searchInput").addEventListener("input", renderMovies);
-    $("#sortSelect").addEventListener("change", renderMovies);
-    $$(".nav-link").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
-    $$(".chip").forEach(button => button.addEventListener("click", () => setView(button.dataset.filter)));
-    $$("[data-close-modal]").forEach(button => button.addEventListener("click", closeModal));
-    $("#movieGrid").addEventListener("click", event => {
-      const favorite = event.target.closest("[data-favorite]");
-      const edit = event.target.closest("[data-edit]");
-      const remove = event.target.closest("[data-delete]");
-      if (favorite) toggleFavorite(Number(favorite.dataset.favorite));
-      if (edit) {
-        const movie = state.movies.find(item => Number(item.id) === Number(edit.dataset.edit));
-        if (movie) openModal(movie);
-      }
-      if (remove) deleteMovie(Number(remove.dataset.delete));
-      if (!favorite && !edit && !remove) {
-        const card = event.target.closest("[data-open]");
-        if (card) openMovieDetails(state.movies.find(item => Number(item.id) === Number(card.dataset.open)));
-      }
+$('#search-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = $('#search-input').value.trim();
+  if (value.length >= 2) runSearch(value);
+});
+$('#clear-search').addEventListener('click', () => {
+  $('#search-input').value = '';
+  $('#search-results-block').hidden = true;
+});
+$('#refresh-trending').addEventListener('click', loadTrending);
+$('#mobile-menu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+$('#top-auth').addEventListener('click', () => state.user ? signOut() : openAuth('login'));
+$('#profile-action').addEventListener('click', () => state.user ? signOut() : openAuth('login'));
+$('#auth-form').addEventListener('submit', submitAuth);
+$$('[data-auth-mode]').forEach(button => button.addEventListener('click', () => {
+  state.authMode = button.dataset.authMode;
+  syncAuthForm();
+}));
+$('#check-alerts').addEventListener('click', () => loadNotifications(true));
+$('#watch-filters').addEventListener('click', event => {
+  const button = event.target.closest('[data-filter]');
+  if (!button) return;
+  state.filter = button.dataset.filter;
+  $$('#watch-filters button').forEach(item => item.classList.toggle('active', item === button));
+  loadWatchlist();
+});
+$('#watchlist-grid').addEventListener('change', async event => {
+  const select = event.target.closest('[data-status-id]');
+  if (!select) return;
+  try {
+    await api('/api/watchlist/' + select.dataset.statusId, {
+      method: 'PATCH', body: JSON.stringify({ status: select.value })
     });
-    document.querySelectorAll("[data-close-details]").forEach(button => button.addEventListener("click", closeMovieDetails));
-    document.addEventListener("keydown", event => { if (event.key === "Escape") closeModal(); });
+    toast('Watchlist updated.');
+    await loadWatchlist();
+  } catch (error) {
+    toast(error.message);
   }
+});
+$('#movie-modal').addEventListener('click', event => { if (event.target === $('#movie-modal')) $('#movie-modal').hidden = true; });
+$('#auth-modal').addEventListener('click', event => { if (event.target === $('#auth-modal')) $('#auth-modal').hidden = true; });
 
-  async function boot() {
-    populateTimeOptions();
-    bindEvents();
-    try {
-      const data = await api("/api/auth/me");
-      showApp(data.user);
-    } catch { showAuth(); }
+async function init() {
+  $('#year').textContent = new Date().getFullYear();
+  renderProfile();
+  await loadTrending();
+  try {
+    const data = await api('/api/auth/me');
+    state.user = data.user;
+    renderProfile();
+    await loadWatchlist();
+  } catch (_) {
+    state.user = null;
   }
+  updateWatchCount();
+}
 
-  boot();
-})();
+init();
